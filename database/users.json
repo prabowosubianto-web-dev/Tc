@@ -1,0 +1,24 @@
+{
+    "8496196553": {
+        "id": "8496196553",
+        "username": "YukaaOfficial",
+        "status": "owner",
+        "is_banned": 0,
+        "last_fix": 0,
+        "fix_limit": 0,
+        "referral_points": 0,
+        "referred_by": null,
+        "join_date": "2026-02-01T19:31:08.811Z"
+    },
+    "8363997110": {
+        "id": "8363997110",
+        "username": "YUKA",
+        "status": "free",
+        "is_banned": 0,
+        "last_fix": 0,
+        "fix_limit": 0,
+        "referral_points": 0,
+        "referred_by": null,
+        "join_date": "2026-02-01T20:40:31.125Z"
+    }
+}
