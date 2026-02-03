@@ -310,6 +310,28 @@ function saveAdmin() {
   }
 }
 
+// Bangun inline keyboard untuk verifikasi (JOIN channel/group + VERIFY)
+function buildVerificationKeyboard() {
+  const buttons = [];
+
+  // Channels (bisa banyak, dipisah koma)
+  const channels = (VERIFICATION_CHANNEL_USERNAME || '').toString().split(',').map(s => s.replace(/@/g, '').trim()).filter(Boolean);
+  channels.forEach(ch => {
+    buttons.push([{ text: `𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝐍𝐍𝐄𝐿 — ${ch}`, url: `https://t.me/${ch}` }]);
+  });
+
+  // Groups (bisa banyak, dipisah koma)
+  const groups = (VERIFICATION_GROUP_USERNAME || '').toString().split(',').map(s => s.replace(/@/g, '').trim()).filter(Boolean);
+  groups.forEach(g => {
+    buttons.push([{ text: `𝐽𝑂𝐼𝑁 𝐺𝑅𝐎𝐔𝑃 — ${g}`, url: `https://t.me/${g}` }]);
+  });
+
+  // Tambah tombol verify di bawah
+  buttons.push([{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]);
+
+  return Markup.inlineKeyboard(buttons);
+}
+
 // Dapatkan user data
 function getUser(userId) {
   const users = readDb(USER_DB);
@@ -972,8 +994,8 @@ bot.command('getqr', async (ctx) => {
 bot.command('getpairing', async (ctx) => {
   const userId = ctx.message.from.id;
   
-  if (!isOwner(userId)) {
-    return ctx.reply('<blockquote>❌ Suruh si @luv_llaa pairing...</blockquote>', { parse_mode: 'HTML' });
+  if (!(isOwner(userId) || isAdmin(userId))) {
+    return ctx.reply('<blockquote>❌ Hanya owner atau admin yang bisa menggunakan /getpairing.</blockquote>', { parse_mode: 'HTML' });
   }
 
   if (isWhatsAppConnected) {
@@ -982,6 +1004,10 @@ bot.command('getpairing', async (ctx) => {
 
   if (!whatsappSock) {
     return ctx.reply('<blockquote>❌ WhatsApp belum siap. Tunggu beberapa saat.</blockquote>', { parse_mode: 'HTML' });
+  }
+
+  if (typeof whatsappSock.requestPairingCode !== 'function') {
+    return ctx.reply('<blockquote>❌ Fitur pairing tidak didukung oleh sesi WhatsApp saat ini.</blockquote>', { parse_mode: 'HTML' });
   }
 
   try {
@@ -1048,7 +1074,16 @@ bot.command('cekbio', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ gabisa bos lu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   // Cek cooldown
@@ -1235,7 +1270,16 @@ bot.command('cekbiofile', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   const cooldown = checkCooldown(userId, 'file');
@@ -1446,7 +1490,16 @@ bot.command('ceknomorterdaftar', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   const cooldown = checkCooldown(userId, 'file');
@@ -1576,7 +1629,16 @@ bot.command('cekrange', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   const cooldown = checkCooldown(userId, 'file');
@@ -1735,7 +1797,16 @@ bot.command('cekrepe', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   const cooldown = checkCooldown(userId, 'file');
@@ -1880,7 +1951,16 @@ bot.command('fixread', async (ctx) => {
   const userId = ctx.message.from.id;
   
   if (!isAllowed(userId)) {
-    return ctx.reply('<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di /start untuk menggunakan bot.</blockquote>', { parse_mode: 'HTML' });
+    return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+  ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+  𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+  𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+    `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+    `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+    `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML' });
   }
 
   const cooldown = checkCooldown(userId, 'cekbio');
@@ -2222,10 +2302,7 @@ bot.command('fix', async (ctx) => {
   if (!isOwner(userId) && !isPremium(userId) && !(await checkGroupAndChannelMembership(userId))) {
     return ctx.reply(`<blockquote>🚫 <b>Kamu belum join semua tempat wajib!</b>\n📢 Channel: <a href="https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}">${VERIFICATION_CHANNEL_USERNAME}</a>\n👥 Group: <a href="https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}">${VERIFICATION_GROUP_USERNAME}</a></blockquote>`,
         { parse_mode: 'HTML', 
-          reply_markup: Markup.inlineKeyboard([
-            [{ text: '𝙅𝙊𝙄𝙉 𝘾𝙃𝘼𝙉𝙉𝙀𝙇', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-            [{ text: '𝙅𝙊𝙄𝙉 𝙂𝙍𝙊𝙐𝙋', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }]
-          ]) 
+          reply_markup: buildVerificationKeyboard()
         });
   }
   
@@ -2518,16 +2595,24 @@ bot.command('start', async (ctx) => {
       });
 
       // Teks lengkap + tombol VERIFY/JOIN terpisah
-      const keyboard = Markup.inlineKeyboard([
-        [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-        [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
-        [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
-      ]);
+      const keyboard = buildVerificationKeyboard();
 
       return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
 
-You haven't got access yet.\n\n` +
-        `To continue using this bot, please complete the requirements and click VERIFY.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
+    ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+    𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+    𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,
+    𝐩𝐥𝐞𝐚𝐬𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞 𝐭𝐡𝐞 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬:
+
+    ✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩
+    ✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥
+
+    ✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝
+       𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.
+
+    — ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
   }
 });
 
@@ -2586,12 +2671,17 @@ bot.on('callback_query', async (ctx) => {
       } else {
         const imagePath = path.join(DATABASE_DIR, START_IMAGE_FILE);
         await ctx.replyWithPhoto({ source: imagePath }, { caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐋𝐎𝐂𝐊𝐄𝐃</blockquote>`, parse_mode: 'HTML' });
-        const keyboard = Markup.inlineKeyboard([
-          [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-          [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
-          [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
-        ]);
-        return ctx.reply(`<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di bawah, lalu tekan VERIFIKASI.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
+        const keyboard = buildVerificationKeyboard();
+        return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+      ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+      𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+      𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+          `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+          `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+          `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
       }
     } catch (e) {
       console.error('Error saat verify_now:', e);
@@ -2617,15 +2707,19 @@ bot.on('callback_query', async (ctx) => {
       const imagePath = path.join(DATABASE_DIR, START_IMAGE_FILE); 
 
       await ctx.replyWithPhoto({ source: imagePath }, { caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐋𝐎𝐂𝐊𝐄𝐃</blockquote>`, parse_mode: 'HTML' });
-      const keyboard2 = Markup.inlineKeyboard([
-        [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-        [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
-        [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
-      ]);
-      return ctx.reply(`<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di bawah, lalu tekan VERIFIKASI.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard2 });
+      const keyboard2 = buildVerificationKeyboard();
+      return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
+
+    ⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+
+    𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+
+    𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,\n\n`+
+          `✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩\n✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥\n\n`+
+          `✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝\n   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.\n\n`+
+          `— ✞ YukaaOfficial.t.metampian</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard2 });
     }
   }
-};
 
 // Listener perubahan keanggotaan (realtime) untuk menghapus akses ketika user keluar/kick
 bot.on('chat_member', async (ctx) => {
@@ -3258,11 +3352,12 @@ bot.command('tourl', async (ctx) => {
 
       const fileLink = await ctx.telegram.getFileLink(fileId);
 
-      const responseStream = await axios.get(fileLink.href, { responseType: 'stream' });
+      const fileResp = await axios.get(fileLink.href, { responseType: 'arraybuffer' });
+      const buffer = Buffer.from(fileResp.data);
 
       const FormData = (await import('form-data')).default;
       const form = new FormData();
-      form.append('fileToUpload', responseStream.data, { filename: 'image.jpg' });
+      form.append('fileToUpload', buffer, { filename: 'image.jpg' });
 
       const uploadResp = await axios.post('https://catbox.moe/user/api.php', form, { headers: form.getHeaders(), maxBodyLength: Infinity });
 

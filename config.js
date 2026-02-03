@@ -1,9 +1,9 @@
 // ========== KONFIGURASI BOT ==========
 
 // 1. Identitas Bot & Owner
-const TELEGRAM_BOT_TOKEN = '8478245221:AAEkR8AmhIxa7AJD0mDfAGccqCJBb_UrfGY'; 
+const TELEGRAM_BOT_TOKEN = '8478245221:AAEkR8AmhIxa7AJD0mDfAGccqCJBb_UrfGY';
 const OWNER_ID = 8496196553;
-const USERNAME_OWNER = '@YukaaOfficial'; 
+const USERNAME_OWNER = '@YukaaOfficial';
 
 // 2. Syarat Join (Channel & Group)
 // Support multiple groups/channels: pisahkan dengan koma, mis. '@group1,@group2'
