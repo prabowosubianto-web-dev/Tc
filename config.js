@@ -6,8 +6,9 @@ const OWNER_ID = 8496196553;
 const USERNAME_OWNER = '@YukaaOfficial'; 
 
 // 2. Syarat Join (Channel & Group)
-const VERIFICATION_GROUP_USERNAME = '@ROOMYUKA';  // Hapus satu @
-const VERIFICATION_CHANNEL_USERNAME = '@SOMEONEYUK4'; 
+// Support multiple groups/channels: pisahkan dengan koma, mis. '@group1,@group2'
+const VERIFICATION_GROUP_USERNAME = '@ROOMYUKA,@ROOMYUKA2';  // contoh 2 group
+const VERIFICATION_CHANNEL_USERNAME = '@SOMEONEYUK4,@SOMEONEYUK42'; // contoh 2 channel
 
 // 3. Konfigurasi API Email (Vercel)
 const API_URL = 'https://botfixred.vercel.app/api/send-email';
