@@ -2009,23 +2009,65 @@ async function checkAndGrantReferralBonus(ctx, newUserId) {
 async function checkGroupAndChannelMembership(userId) {
   if (isOwner(userId) || isPremium(userId)) return true;
 
+  // Support multiple usernames separated by comma in config (eg: "@g1,@g2")
+  const groupList = (VERIFICATION_GROUP_USERNAME || '').toString().split(',').map(s => s.trim()).filter(Boolean);
+  const channelList = (VERIFICATION_CHANNEL_USERNAME || '').toString().split(',').map(s => s.trim()).filter(Boolean);
+
+  // If config provides no entries, fallback to false (locked)
+  if (groupList.length === 0 || channelList.length === 0) {
+    console.warn('⚠️ VERIFICATION_GROUP_USERNAME or VERIFICATION_CHANNEL_USERNAME not configured properly.');
+  }
+
   try {
-    const groupMember = await bot.telegram.getChatMember(VERIFICATION_GROUP_USERNAME, userId);
-    const inGroup = groupMember && (groupMember.status === 'member' || groupMember.status === 'administrator' || groupMember.status === 'creator');
-    
-    const channelMember = await bot.telegram.getChatMember(VERIFICATION_CHANNEL_USERNAME, userId);
-    const inChannel = channelMember && (channelMember.status === 'member' || channelMember.status === 'administrator' || channelMember.status === 'creator');
+    // Helper to check single chat membership via getChatMember
+    const checkOne = async (chatIdent) => {
+      if (!chatIdent) return false;
+      const chatId = chatIdent.startsWith('@') ? chatIdent : `@${chatIdent}`;
+      try {
+        const member = await bot.telegram.getChatMember(chatId, userId);
+        return member && ['member', 'administrator', 'creator'].includes(member.status);
+      } catch (err) {
+        // If bot is not admin or chat not found, treat as not member (but don't crash)
+        return false;
+      }
+    };
 
-    if (inGroup && inChannel) {
-        return true;
-    }
+    // Check all required groups and channels; require user to be member in ALL
+    const groupChecks = await Promise.all(groupList.map(g => checkOne(g)));
+    const channelChecks = await Promise.all(channelList.map(c => checkOne(c)));
 
-    return false;
+    const inAllGroups = groupChecks.length > 0 ? groupChecks.every(Boolean) : false;
+    const inAllChannels = channelChecks.length > 0 ? channelChecks.every(Boolean) : false;
 
+    return inAllGroups && inAllChannels;
   } catch (error) {
-    if (error.response?.error_code !== 400) {
-      console.warn(`⚠️ Gagal cek keanggotaan untuk user ${userId}. Error: ${error.message}`);
+    console.warn(`⚠️ Gagal cek keanggotaan untuk user ${userId}. Error: ${error?.message || error}`);
+    return false;
+  }
+}
+
+// Sinkronisasi akses user: jika user sudah keluar dari salah satu channel/group wajib,
+// hapus dari allowedIds dan simpan DB.
+async function syncUserAccess(userId, ctx = null) {
+  const uidStr = userId.toString();
+  try {
+    const stillMember = await checkGroupAndChannelMembership(userId);
+    if (!stillMember && allowedIds.includes(uidStr)) {
+      // Hapus akses
+      allowedIds = allowedIds.filter(id => id !== uidStr);
+      saveAllowed();
+      try {
+        if (ctx && ctx.telegram) {
+          await ctx.telegram.sendMessage(userId, '<blockquote>⚠️ Akses Anda dicabut karena Anda belum bergabung ke semua grup/channel yang diwajibkan.</blockquote>', { parse_mode: 'HTML' });
+        }
+      } catch (e) {
+        // ignore send errors
+      }
+      return false;
     }
+    return stillMember;
+  } catch (e) {
+    console.warn('Gagal sinkronisasi akses untuk user', userId, e.message || e);
     return false;
   }
 }
@@ -2468,34 +2510,24 @@ bot.command('start', async (ctx) => {
        } else {
       const imagePath = path.join(DATABASE_DIR, START_IMAGE_FILE); 
 
-      return ctx.replyWithPhoto(
-        { source: imagePath }, 
-        {
-          caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio 
+      // Kirim gambar (caption ringkas) lalu kirim tombol terpisah agar inlineKeyboard selalu tampil
+      await ctx.replyWithPhoto({ source: imagePath }, {
+        caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio\n\n` +
+                 `⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃</blockquote>`,
+        parse_mode: 'HTML'
+      });
 
-⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
+      // Teks lengkap + tombol VERIFY/JOIN terpisah
+      const keyboard = Markup.inlineKeyboard([
+        [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
+        [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
+        [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
+      ]);
 
-𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
+      return ctx.reply(`<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah X CheckBio
 
-𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,
-𝐩𝐥𝐞𝐚𝐬𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞 𝐭𝐡𝐞 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬:
-
-✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝐨𝐮𝐩
-✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥
-
-✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝
-   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.
-
-— ✞ YukaaOfficial.t.me
-</blockquote>`,
-          parse_mode: 'HTML', 
-          reply_markup: Markup.inlineKeyboard([
-            [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me//${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-            [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝑈𝑃', url: `https://t.me//${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
-            [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'back_to_start' }]
-          ]) 
-        }
-      );
+You haven't got access yet.\n\n` +
+        `To continue using this bot, please complete the requirements and click VERIFY.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
   }
 });
 
@@ -2538,6 +2570,35 @@ bot.on('callback_query', async (ctx) => {
   
   const backToStartButton = [{ text: '𝐵𝐴𝐶𝐾', callback_data: 'back_to_start' }];
   
+  // Handle verify button click
+  if (data === 'verify_now') {
+    try {
+      const isMember = await checkGroupAndChannelMembership(userId);
+      if (isMember) {
+        if (!allowedIds.includes(userIdStr)) {
+          allowedIds.push(userIdStr);
+          saveAllowed();
+        }
+        try { await ctx.deleteMessage(); } catch (e) {}
+        await ctx.reply('<blockquote>✅ Verifikasi berhasil! Akses Anda telah dipulihkan.</blockquote>', { parse_mode: 'HTML' });
+        await checkAndGrantReferralBonus(ctx, userId);
+        return await sendFullStartMenu(ctx, false);
+      } else {
+        const imagePath = path.join(DATABASE_DIR, START_IMAGE_FILE);
+        await ctx.replyWithPhoto({ source: imagePath }, { caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐋𝐎𝐂𝐊𝐄𝐃</blockquote>`, parse_mode: 'HTML' });
+        const keyboard = Markup.inlineKeyboard([
+          [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
+          [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
+          [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
+        ]);
+        return ctx.reply(`<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di bawah, lalu tekan VERIFIKASI.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard });
+      }
+    } catch (e) {
+      console.error('Error saat verify_now:', e);
+      return ctx.answerCbQuery('Terjadi kesalahan saat verifikasi. Coba lagi.');
+    }
+  }
+  
   if (data === 'back_to_start') {
       const isMember = await checkGroupAndChannelMembership(userId);
       const chatId = ctx.chat.id;
@@ -2555,36 +2616,48 @@ bot.on('callback_query', async (ctx) => {
            } else {
       const imagePath = path.join(DATABASE_DIR, START_IMAGE_FILE); 
 
-      return ctx.replyWithPhoto(
-        { source: imagePath }, 
-        {
-          caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐁𝐎𝐓𝐬 Fix Merah
-
-⛧ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐒𝐭𝐚𝐭𝐮𝐬 : 𝐋𝐎𝐂𝐊𝐄𝐃
-
-𝐘𝐨𝐮 𝐡𝐚𝐯𝐞𝐧'𝐭 𝐠𝐨𝐭 𝐚𝐜𝐜𝐞𝐬𝐬 𝐲𝐞𝐭.
-
-𝐓𝐨 𝐜𝐨𝐧𝐭𝐢𝐧𝐮𝐞 𝐮𝐬𝐢𝐧𝐠 𝐭𝐡𝐢𝐬 𝐛𝐨𝐭,
-𝐩𝐥𝐞𝐚𝐬𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞 𝐭𝐡𝐞 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬:
-
-✞ 𝐉𝐨𝐢𝐧 𝐭𝐡𝐞 𝐨𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐜𝐡𝐚𝐧𝐧𝐞𝐥 & 𝐠𝐫𝑜𝒖𝒑
-✞ 𝐈𝐧𝐯𝐢𝐭𝐞 𝐟𝐫𝐢𝐞𝐧𝐝𝐬 𝐯𝐢𝐚 𝐫𝐞𝐟𝐞𝐫𝐫𝐚𝐥
-
-✔ 𝐀𝐜𝐜𝐞𝐬𝐬 𝐰𝐢𝐥𝐥 𝐛𝐞 𝐫𝐞𝐬𝐭𝐨𝐫𝐞𝐝
-   𝐚𝐟𝐭𝐞𝐫 𝐚𝐥𝐥 𝐫𝐞𝐪𝐮𝐢𝐫𝐞𝐦𝐞𝐧𝐭𝐬 𝐚𝐫𝐞 𝐜𝐨𝐦𝐩𝐥𝐞𝐭𝐞𝐝.
-
-— ✞ YukaaOfficial.t.me
-</blockquote>`,
-          parse_mode: 'HTML', 
-          reply_markup: Markup.inlineKeyboard([
-            [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
-            [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝑈𝑃', url: `https://t.me//${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
-            [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'back_to_start' }]
-          ]) 
-        } 
-      );
+      await ctx.replyWithPhoto({ source: imagePath }, { caption: `<blockquote>✞ 𝐀𝐂𝐂𝐄𝐒𝐒 ┃ 𝐋𝐎𝐂𝐊𝐄𝐃</blockquote>`, parse_mode: 'HTML' });
+      const keyboard2 = Markup.inlineKeyboard([
+        [{ text: '𝐽𝑂𝐼𝑁 𝐶𝐻𝐴𝑁𝑁𝐸𝐿', url: `https://t.me/${VERIFICATION_CHANNEL_USERNAME.replace('@', '')}` }],
+        [{ text: '𝐽𝑂𝐼𝑁 𝐺𝑅𝑂𝐔𝑃', url: `https://t.me/${VERIFICATION_GROUP_USERNAME.replace('@', '')}` }],
+        [{ text: '𝑉𝐸𝑅𝐼𝐹𝑌', callback_data: 'verify_now' }]
+      ]);
+      return ctx.reply(`<blockquote>❌ Kamu belum terverifikasi! Join grup via tombol di bawah, lalu tekan VERIFIKASI.</blockquote>`, { parse_mode: 'HTML', reply_markup: keyboard2 });
+    }
   }
 };
+
+// Listener perubahan keanggotaan (realtime) untuk menghapus akses ketika user keluar/kick
+bot.on('chat_member', async (ctx) => {
+  try {
+    const update = ctx.update.chat_member;
+    if (!update) return;
+
+    const chat = update.chat || ctx.chat || {};
+    const chatUsername = (chat.username || '').toString();
+
+    const user = (update.new_chat_member && update.new_chat_member.user) || (update.old_chat_member && update.old_chat_member.user);
+    const status = (update.new_chat_member && update.new_chat_member.status) || (update.old_chat_member && update.old_chat_member.status);
+    if (!user || !status) return;
+
+    if (['left', 'kicked'].includes(status)) {
+      const uid = user.id.toString();
+      if (allowedIds.includes(uid)) {
+        // Jika chat yang berubah merupakan salah satu verification chats, hapus akses
+        const groupList = (VERIFICATION_GROUP_USERNAME || '').toString().split(',').map(s => s.replace('@','').trim()).filter(Boolean);
+        const channelList = (VERIFICATION_CHANNEL_USERNAME || '').toString().split(',').map(s => s.replace('@','').trim()).filter(Boolean);
+        const shortChat = chatUsername.replace('@','');
+        if (groupList.includes(shortChat) || channelList.includes(shortChat)) {
+          allowedIds = allowedIds.filter(id => id !== uid);
+          saveAllowed();
+          try { await ctx.telegram.sendMessage(uid, '<blockquote>⚠️ Akses dicabut karena Anda keluar atau dikeluarkan dari salah satu grup/channel wajib.</blockquote>', { parse_mode: 'HTML' }); } catch (e) {}
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('chat_member handler error:', e.message || e);
+  }
+});
 
   const isOwnerStatus = isOwner(userId);
   const isAdminStatus = isAdmin(userId);
@@ -3168,7 +3241,42 @@ bot.command('cekid', async (ctx) => {
 });
 
 bot.command('tourl', async (ctx) => {
-    return ctx.reply(`<blockquote>🛠️ Fitur /tourl di sini masih dalam pengembangan.</blockquote>`, { parse_mode: 'HTML' });
+    try {
+      // Expect user to reply to a photo or send /tourl as reply
+      const replied = ctx.message.reply_to_message;
+      let photoMsg = replied || ctx.message;
+
+      const photo = photoMsg.photo ? photoMsg.photo : null;
+      if (!photo) {
+        return ctx.reply('<blockquote>❌ Reply ke pesan foto atau kirim foto lalu reply dengan /tourl untuk mengunggah ke Catbox.</blockquote>', { parse_mode: 'HTML' });
+      }
+
+      // Ambil ukuran terbesar
+      const fileId = photo[photo.length - 1].file_id;
+
+      await ctx.reply('<blockquote>⏳ Mengunggah foto ke Catbox, tunggu sebentar...</blockquote>', { parse_mode: 'HTML' });
+
+      const fileLink = await ctx.telegram.getFileLink(fileId);
+
+      const responseStream = await axios.get(fileLink.href, { responseType: 'stream' });
+
+      const FormData = (await import('form-data')).default;
+      const form = new FormData();
+      form.append('fileToUpload', responseStream.data, { filename: 'image.jpg' });
+
+      const uploadResp = await axios.post('https://catbox.moe/user/api.php', form, { headers: form.getHeaders(), maxBodyLength: Infinity });
+
+      const resultUrl = (uploadResp && uploadResp.data) ? uploadResp.data.toString().trim() : null;
+      if (resultUrl && resultUrl.startsWith('http')) {
+        return ctx.reply(`<blockquote>✅ Upload sukses:\n${resultUrl}</blockquote>`, { parse_mode: 'HTML' });
+      } else {
+        console.error('Catbox upload unexpected response:', uploadResp.data);
+        return ctx.reply('<blockquote>❌ Gagal mengunggah ke Catbox. Coba lagi nanti.</blockquote>', { parse_mode: 'HTML' });
+      }
+    } catch (error) {
+      console.error('Error /tourl:', error?.message || error);
+      return ctx.reply(`<blockquote>❌ Terjadi kesalahan saat upload: ${error?.message || 'unknown'}</blockquote>`, { parse_mode: 'HTML' });
+    }
 });
 
 // Handler error bot Telegram 
@@ -3200,6 +3308,18 @@ async function startAll() {
     loadData();
     loadRoles();
     
+    // Middleware: sinkronisasi akses setiap kali user berinteraksi
+    bot.use(async (ctx, next) => {
+      try {
+        if (ctx.from && ctx.from.id) {
+          await syncUserAccess(ctx.from.id, ctx);
+        }
+      } catch (e) {
+        console.warn('Middleware syncUserAccess error:', e.message || e);
+      }
+      return next();
+    });
+
     startAutomaticBackup();
     
     // Start WhatsApp connection in background
